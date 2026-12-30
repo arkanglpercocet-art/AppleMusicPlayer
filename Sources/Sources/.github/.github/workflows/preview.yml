@@ -1,0 +1,51 @@
+name: Build Music Player Preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build App
+        run: |
+          xcodebuild \
+            -project AppleMusicPlayer.xcodeproj \
+            -scheme AppleMusicPlayer \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath build \
+            build
+
+      - name: Boot Simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m 1 'iPhone' | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+
+      - name: Take Screenshot
+        run: |
+          DEVICE=$(xcrun simctl list devices booted | grep -m 1 'iPhone' | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')
+          APP="build/Build/Products/Debug-iphonesimulator/AppleMusicPlayer.app"
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" com.noirplayer.music
+          sleep 5
+          xcrun simctl io "$DEVICE" screenshot preview.png
+
+      - name: Upload Preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: Music-Player-Preview
+          path: preview.png
