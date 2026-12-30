@@ -1,80 +1,130 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
-    @State private var selectedTab = 0
+    @StateObject private var audio = AudioPlayer()
+    @State private var showImporter = false
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-
+        TabView {
             NavigationStack {
-                VStack(alignment: .leading, spacing: 25) {
+                VStack(spacing: 25) {
+                    HStack {
+                        Text("Слушать")
+                            .font(.largeTitle.bold())
+                        Spacer()
 
-                    Text("Слушайте музыку")
-                        .font(.largeTitle.bold())
-
-                    Text("Недавно добавленные")
-                        .font(.title2.bold())
-
-                    RoundedRectangle(cornerRadius: 25)
-                        .fill(
-                            LinearGradient(
-                                colors: [.purple, .black],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(height: 220)
-                        .overlay {
-                            VStack {
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 65))
-                                Text("Your Music")
-                                    .font(.title.bold())
-                            }
+                        Button {
+                            showImporter = true
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title)
                         }
+                    }
+
+                    if let track = audio.currentTrack {
+                        VStack(spacing: 15) {
+                            Image(systemName: "music.note")
+                                .font(.system(size: 75))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 230)
+                                .background(
+                                    LinearGradient(
+                                        colors: [.purple, .black],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 20))
+
+                            Text(track.title)
+                                .font(.title2.bold())
+
+                            Slider(
+                                value: Binding(
+                                    get: { audio.currentTime },
+                                    set: { audio.seek(to: $0) }
+                                ),
+                                in: 0...max(audio.duration, 1)
+                            )
+
+                            HStack {
+                                Button(action: audio.previous) {
+                                    Image(systemName: "backward.fill")
+                                }
+
+                                Button(action: audio.togglePlayback) {
+                                    Image(systemName: audio.isPlaying
+                                          ? "pause.fill" : "play.fill")
+                                        .font(.largeTitle)
+                                }
+
+                                Button(action: audio.next) {
+                                    Image(systemName: "forward.fill")
+                                }
+                            }
+                            .font(.title)
+                            .padding()
+                        }
+                    } else {
+                        ContentUnavailableView(
+                            "Ваша музыка",
+                            systemImage: "music.note",
+                            description: Text("Добавьте свои аудиофайлы")
+                        )
+
+                        Button("Импортировать музыку") {
+                            showImporter = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
 
                     Spacer()
                 }
                 .padding()
-                .navigationTitle("Слушать")
+                .navigationBarHidden(true)
+                .fileImporter(
+                    isPresented: $showImporter,
+                    allowedContentTypes: [.audio],
+                    allowsMultipleSelection: true
+                ) { result in
+                    if case .success(let urls) = result {
+                        for url in urls {
+                            let access = url.startAccessingSecurityScopedResource()
+                            audio.addTrack(url: url)
+                            if access {
+                                url.stopAccessingSecurityScopedResource()
+                            }
+                        }
+                    }
+                }
             }
             .tabItem {
                 Label("Слушать", systemImage: "play.circle")
             }
-            .tag(0)
 
             NavigationStack {
-                VStack {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 55))
-
-                    Text("Ваша медиатека")
-                        .font(.title.bold())
-
-                    Text("Здесь появится ваша музыка")
-                        .foregroundStyle(.secondary)
+                List {
+                    ForEach(Array(audio.tracks.enumerated()), id: \.element.id) { index, track in
+                        Button {
+                            audio.play(index: index)
+                        } label: {
+                            HStack {
+                                Image(systemName: "music.note")
+                                Text(track.title)
+                                Spacer()
+                                if audio.currentIndex == index {
+                                    Image(systemName: "waveform")
+                                }
+                            }
+                        }
+                    }
                 }
                 .navigationTitle("Медиатека")
             }
             .tabItem {
                 Label("Медиатека", systemImage: "square.stack")
             }
-            .tag(1)
-
-            NavigationStack {
-                VStack {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 50))
-
-                    Text("Поиск музыки")
-                        .font(.title.bold())
-                }
-                .navigationTitle("Поиск")
-            }
-            .tabItem {
-                Label("Поиск", systemImage: "magnifyingglass")
-            }
-            .tag(2)
         }
         .tint(.pink)
     }
